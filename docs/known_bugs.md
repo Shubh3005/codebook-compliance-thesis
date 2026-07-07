@@ -43,3 +43,27 @@ Fix: on the TRL version pinned in this project's conda environment, SFTTrainer a
 P100 12GB is fine for zero-shot inference and RAG at k less than or equal to 5.
 V100 16GB is required for any LoRA fine-tuning or PeftModel loading.
 A100 is needed for Manifestos due to long prompt context with many categories.
+
+## 6. Compliance metric formula confusion (resolved July 7, 2026)
+
+Symptom: at different points in this project, "compliance" was computed two different ways from the same underlying swapped_accuracy value, leading to a figure draft where zero-shot and RAG compliance percentages used inconsistent formulas.
+
+Root cause: the eval code computes swapped_accuracy = fraction of predictions that stay THE SAME after category definitions are permuted:
+
+swapped_accuracy = sum(orig_pred == swapped_pred for each example) / N
+
+This is a measure of how little the model's behavior changes when definitions change. A low swapped_accuracy means the model actually reacted to the new definitions (good compliance). A high swapped_accuracy means the model ignored the definition change entirely (poor compliance, likely pattern-matching on the label name).
+
+At one point mid-project, a note incorrectly stated compliance = swapped_accuracy directly, with high swapped_accuracy interpreted as good compliance. This is backwards relative to the actual narrative and the direction the operational code computes.
+
+Fix: compliance is defined consistently as:
+
+compliance = 1 - swapped_accuracy
+
+which equals the fraction of predictions that DID change when definitions were permuted. Higher compliance is always better under this definition.
+
+Verified values using this consistent formula:
+- Zero-shot: swapped_accuracy = 0.22, so compliance = 78%
+- RAG (k=5): swapped_accuracy = 0.845, so compliance = 15.5%
+
+This correctly shows RAG substantially decreasing compliance relative to zero-shot, consistent with the project's headline finding. Any future compliance-related figure or table must apply 1 - swapped_accuracy uniformly; never plot raw swapped_accuracy values side by side as if they were already directly comparable "compliance" numbers.
