@@ -67,3 +67,15 @@ Verified values using this consistent formula:
 - RAG (k=5): swapped_accuracy = 0.845, so compliance = 15.5%
 
 This correctly shows RAG substantially decreasing compliance relative to zero-shot, consistent with the project's headline finding. Any future compliance-related figure or table must apply 1 - swapped_accuracy uniformly; never plot raw swapped_accuracy values side by side as if they were already directly comparable "compliance" numbers.
+
+## 7. Missing model.eval() after LoRA fine-tuning (found July 14, 2026)
+
+Symptom: A CCC fine-tuning run (improved synthetic config, 315 examples) reported a suspicious 1.0000 accuracy, weighted F1, and macro F1 simultaneously, alongside 49/50 predictions flagged non-compliant. These two facts are contradictory on their face: perfect accuracy across 50 examples cannot coexist with 49 of those same predictions being unparseable.
+
+Root cause: finetune_synthetic.py never called model.eval() after trainer.train() completed, leaving the model in training mode for the entire post-fine-tuning evaluation pass. With lora_dropout active, dropout continued firing during generation, corrupting most outputs into unparseable, non-label-shaped text. The eval loop's metric computation only scores predictions that survive label parsing (see evaluate_model's valid list), so once 49 of 50 predictions were discarded as unparseable, accuracy and F1 were computed on the single remaining example, trivially producing 1.0000 across all three metrics.
+
+Fix: added model.eval() immediately after the fine-tuned model is returned from finetune_with_lora(), before the post-fine-tuning evaluation block begins.
+
+Verification: confirmed via code/debug/debug_ccc_clar_eval.py, loading the exact same saved LoRA weights independently with model.eval() correctly called, producing clean, parseable label outputs (7/10 correct on a small manual check) versus the corrupted outputs from the buggy run. After the fix, a clean rerun on the same 315-example training set and same 50-example dev set produced 0/50 non-compliant and a plausible result: baseline wF1 0.7112, fine-tuned wF1 0.6937, delta -0.0174, consistent with the other CCC fine-tuning variants already reported.
+
+Affected runs: the initial run of the improved synthetic (327-example target, 315 examples used) CCC fine-tuning experiment on July 13, 2026, prior to the fix. No other reported results in this repo used this exact code path before the fix, so this was caught before any run using it was reported publicly.

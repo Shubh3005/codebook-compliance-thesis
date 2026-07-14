@@ -267,6 +267,7 @@ def main(args):
     print("LoRA FINE-TUNING")
     print("=" * 80)
     model = finetune_with_lora(model, tokenizer, training_examples, output_dir)
+    model.eval()
 
     print("\n" + "=" * 80)
     print("POST-FINE-TUNING EVALUATION")
