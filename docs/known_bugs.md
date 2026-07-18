@@ -79,3 +79,15 @@ Fix: added model.eval() immediately after the fine-tuned model is returned from 
 Verification: confirmed via code/debug/debug_ccc_clar_eval.py, loading the exact same saved LoRA weights independently with model.eval() correctly called, producing clean, parseable label outputs (7/10 correct on a small manual check) versus the corrupted outputs from the buggy run. After the fix, a clean rerun on the same 315-example training set and same 50-example dev set produced 0/50 non-compliant and a plausible result: baseline wF1 0.7112, fine-tuned wF1 0.6937, delta -0.0174, consistent with the other CCC fine-tuning variants already reported.
 
 Affected runs: the initial run of the improved synthetic (327-example target, 315 examples used) CCC fine-tuning experiment on July 13, 2026, prior to the fix. No other reported results in this repo used this exact code path before the fix, so this was caught before any run using it was reported publicly.
+
+## 8. Compliance metric mislabeling in run_compliance_penalty_swapped.py (found July 16, 2026)
+
+Symptom: The script printed raw swapped_accuracy directly labeled as "(compliance)" in both console output and the saved results JSON, backwards from the confirmed formula in bug #6 (compliance = 1 - swapped_accuracy). This also produced a sign-flipped compliance_delta_vs_zero_shot field (+0.495 instead of the correct -0.495), since the delta was computed against raw swapped_accuracy thresholds rather than derived compliance values.
+
+Root cause: The script's comparison logic (if swapped_acc < 0.22) happened to still produce the correct directional conclusion ("better than RAG, worse than zero-shot") because it consistently compared raw accuracy to raw accuracy. But the printed label and the saved delta fields called this quantity "compliance," which is only correct after applying 1 - swapped_accuracy.
+
+Fix: script now explicitly computes compliance = 1 - swapped_acc as its own variable, labels the raw and derived values separately in both print statements and the saved JSON, and recomputes deltas against the correct compliance baselines (zero-shot: 0.78, RAG: 0.155) rather than the raw accuracy baselines.
+
+Verification: rerun on the Compliance Penalty FT model produced compliance = 0.285 (raw swapped_accuracy 0.715), correctly falling between RAG's 0.155 and zero-shot's 0.78. Delta vs zero-shot: -0.495 (correctly negative, matching hand-calculation). Delta vs RAG: +0.130.
+
+Affected runs: any prior report of this script's "compliance" figure as a raw swapped_accuracy value, or of the compliance_delta_vs_zero_shot field taken directly from the saved JSON before this fix, should be treated as mislabeled (the numbers were real, just described backwards).

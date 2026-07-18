@@ -68,22 +68,27 @@ wf1 = f1_score([t for t,_ in valid],[p for _,p in valid], average='weighted', la
 valid_s = [(t,s) for t,s in zip(true_labels,swap_preds) if s != "NON_COMPLIANT"]
 swap_f1 = f1_score([t for t,_ in valid_s],[s for _,s in valid_s], average='weighted', labels=CCC_LABELS, zero_division=0) if valid_s else 0.0
 
+compliance = 1 - swapped_acc
+compliance_zero_shot = 1 - 0.22
+compliance_rag = 1 - 0.845
+
 print(f"\n{'='*60}")
 print(f"COMPLIANCE PENALTY FT — SWAPPED LABEL TEST (n={N_EVAL})")
 print(f"wF1 original:                  {wf1:.4f}")
-print(f"Swapped accuracy (compliance): {swapped_acc:.4f}  (zero-shot: 0.22, RAG: 0.845)")
+print(f"Swapped accuracy (raw):        {swapped_acc:.4f}  (zero-shot: 0.22, RAG: 0.845)")
+print(f"Compliance (1 - swapped_acc):  {compliance:.4f}  (zero-shot: {compliance_zero_shot:.4f}, RAG: {compliance_rag:.4f})")
 print(f"Swapped F1:                    {swap_f1:.4f}  (zero-shot: 0.178)")
-print(f"Delta vs zero-shot:            {swapped_acc-0.22:+.4f}")
-print(f"Delta vs RAG:                  {swapped_acc-0.845:+.4f}")
-if swapped_acc < 0.22: print("→ COMPLIANCE PENALTY FT IMPROVES compliance ✓")
-elif swapped_acc < 0.845: print("→ Better than RAG, worse than zero-shot")
-else: print("→ No compliance improvement")
+print(f"Compliance delta vs zero-shot: {compliance-compliance_zero_shot:+.4f}")
+print(f"Compliance delta vs RAG:       {compliance-compliance_rag:+.4f}")
+if compliance > compliance_zero_shot: print("→ COMPLIANCE PENALTY FT IMPROVES compliance vs zero-shot ✓")
+elif compliance > compliance_rag: print("→ Better than RAG, worse than zero-shot")
+else: print("→ No compliance improvement over RAG")
 
 out = RESULTS_DIR / 'compliance_penalty_ccc'
 with open(out / 'compliance_penalty_swapped_results.json', 'w') as f:
-    json.dump({"swapped_accuracy": swapped_acc, "swapped_f1": swap_f1, "wf1_original": wf1,
-               "compliance_delta_vs_zero_shot": round(swapped_acc-0.22,4),
-               "compliance_delta_vs_rag": round(swapped_acc-0.845,4),
+    json.dump({"swapped_accuracy": swapped_acc, "compliance": compliance, "swapped_f1": swap_f1, "wf1_original": wf1,
+               "compliance_delta_vs_zero_shot": round(compliance-compliance_zero_shot,4),
+               "compliance_delta_vs_rag": round(compliance-compliance_rag,4),
                "original_predictions": orig_preds, "swapped_predictions": swap_preds,
                "true_labels": true_labels}, f, indent=2)
 print(f"Saved.")
